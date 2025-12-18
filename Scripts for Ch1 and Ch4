@@ -91,6 +91,97 @@ ggsave("life_expectancy_uk_MF_wide.png",
        dpi    = 300)
 
 #-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+#Chapter 4: Time to first litters_NormalityCheck+Transformed2wayANOVA (Figure 4-3)
+install.packages("tidyverse")
+install.packages("rstatix")
+install.packages("ggpubr")
+
+# Load packages
+library(tidyverse)
+library(rstatix)
+library(ggpubr)
+library(car)
+library(emmeans)
+
+# Load your data
+data <- read.csv("/Users/nsjm/Documents/PhD/Fecundity Data/SPSS analysis/figure1aTimeToFirstLitter_export.csv")
+
+# Convert Genotype and Gender to factors
+data$Genotype <- factor(data$Genotype, levels = c(1, 2), labels = c("WT", "Polr3b+/-"))
+data$Gender <- factor(data$Gender, levels = c(1, 2), labels = c("Female", "Male"))
+
+# View structure
+str(data)
+
+data <- data %>% drop_na(TimeTo1stLitter)
+# Boxplot
+ggplot(data, aes(x = interaction(Genotype, Gender), y = TimeTo1stLitter)) +
+  geom_boxplot(fill = "skyblue") +
+  labs(x = "Group", y = "Time to First Litter (days)") +
+  theme_minimal()
+
+data <- data %>% drop_na(TimeTo1stLitter)
+# Q-Q plots for each group
+data %>%
+  group_by(Genotype, Gender) %>%
+  do({
+    group_data <- .
+    qqnorm(group_data$TimeTo1stLitter,
+           main = paste("Q-Q:", group_data$Genotype[1], group_data$Gender[1]))
+    qqline(group_data$TimeTo1stLitter)
+    data.frame()
+  })
+
+# Shapiro-Wilk test
+data %>%
+  group_by(Genotype, Gender) %>%
+  summarise(n = n(),
+            Shapiro.p = shapiro.test(TimeTo1stLitter)$p.value)
+
+# Two-way ANOVA
+anova_model <- aov(TimeTo1stLitter ~ Genotype * Gender, data = data)
+summary(anova_model)
+
+# Post hoc (if needed)
+emmeans(anova_model, pairwise ~ Genotype * Gender)
+
+# ---- Paste this below to continue with log-transformed ANOVA ----
+
+# Log-transform the outcome
+data$log_time <- log(data$TimeTo1stLitter)
+
+# Run two-way ANOVA on log-transformed data
+anova_log <- aov(log_time ~ Genotype * Gender, data = data)
+
+# View results
+summary(anova_log)
+
+# Check residuals visually
+par(mfrow = c(1, 2))
+plot(anova_log, which = 1)  # Residuals vs Fitted
+plot(anova_log, which = 2)  # Q-Q plot of residuals
+par(mfrow = c(1, 1))
+
+# Optional: test residual normality
+shapiro.test(residuals(anova_log))
+
+resid <- residuals(anova_log)
+outliers <- which(abs(scale(resid)) > 2)  # standardized residual > 2
+data[outliers, ]
+
+plot(rstudent(anova_log), main = "Studentized Residuals", ylab = "rstudent")
+abline(h = c(-2, 2), col = "red", lty = 2)
+
+install.packages("ARTool")  # if you haven't installed it yet
+library(ARTool)
+
+# Fit ART model
+art_model <- art(TimeTo1stLitter ~ Genotype * Gender, data = data)
+
+# ANOVA table
+anova(art_model)
+#----------------------------------------------------------------------------------------------------------------------------------------
+
 # Chapter 4: LitterSize_GLMM_from Stat Prof (Figure 4-4)
 library(ggplot2)
 library(lme4)
