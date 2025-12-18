@@ -954,3 +954,183 @@ het_male <- 117
 
 # Test for 1:1 sex ratio in Het offspring
 binom.test(het_female, het_female + het_male, p = 0.5)
+#----------------------------------------------------------------------------------------------------------------------------------------------------
+
+#Chapter 4: Gonads morphology data (Figure S4-1)
+# Ovary weight
+group1 <- c(28,14,15,32)  # e.g., WT
+group2 <- c(17,17,19,15)   # e.g., Polr3b+/-
+
+# Perform F-test for equality of variances
+f_test <- var.test(group1, group2)
+f_value <- f_test$statistic
+f_pvalue <- f_test$p.value
+
+# Perform unpaired two-tailed t-test
+# Use 'var.equal = TRUE' if F-test is not significant (p > 0.05)
+t_test <- t.test(group1, group2, var.equal = f_pvalue > 0.05, alternative = "two.sided")
+
+# Output results
+cat("=== F-test ===\n")
+cat("F-value:", round(f_value, 3), "\n")
+cat("F-test p-value:", round(f_pvalue, 4), "\n\n")
+
+cat("=== t-test ===\n")
+cat("t =", round(t_test$statistic, 3), "\n")
+cat("df =", t_test$parameter, "\n")
+cat("p =", round(t_test$p.value, 4), "\n")
+
+
+# Female weight
+group1 <- c(34,38.3,32.5,34)  # e.g., WT
+group2 <- c(32.8,46.6,32.7,30.5)   # e.g., Polr3b+/-
+
+# Perform F-test for equality of variances
+f_test <- var.test(group1, group2)
+f_value <- f_test$statistic
+f_pvalue <- f_test$p.value
+
+# Perform unpaired two-tailed t-test
+# Use 'var.equal = TRUE' if F-test is not significant (p > 0.05)
+t_test <- t.test(group1, group2, var.equal = f_pvalue > 0.05, alternative = "two.sided")
+
+# Output results
+cat("=== F-test ===\n")
+cat("F-value:", round(f_value, 3), "\n")
+cat("F-test p-value:", round(f_pvalue, 4), "\n\n")
+
+cat("=== t-test ===\n")
+cat("t =", round(t_test$statistic, 3), "\n")
+cat("df =", t_test$parameter, "\n")
+cat("p =", round(t_test$p.value, 4), "\n")
+
+
+
+library(tidyverse)
+
+# === Step 1: Enter your data ===
+# Replace the placeholder values (...) with your actual measurements Group1=WT
+data_list <- list(
+  female_age_days = list(group1 = c(250,253,241,259), group2 = c(245,253,235,212)),
+  female_body_weight_mg = list(group1 = c(34,38.3,32.5,34), group2 = c(32.8,46.6,32.7,30.5)),
+  ovary_weight = list(group1 = c(28,14,15,32), group2 = c(17,17,19,15)),
+  ovary_length_vertical = list(group1 = c(3.8,2.8,2.9,2.8), group2 = c(2,2,3,2.8)),
+  ovary_length_horizontal = list(group1 = c(2,2.7,3,2.3), group2 = c(2,2.1,2.9,2.7)),
+  
+  uterus_weight = list(group1 = c(157,150,100), group2 = c(118,118,169)),
+  uterus_length_vertical = list(group1 = c(17,12,15,12), group2 = c(13,9,14,15.5)),
+  uterus_length_horizontal = list(group1 = c(2.2,3,3,2.7), group2 = c(3,3,3,3.5)),
+  
+  ovary_uterus_combined_weight = list(group1 = c(102,171,165,132), group2 = c(138,137,184)),
+  
+  male_age_days = list(group1 = c(246,246,220,219,184), group2 = c(246,245,241,219,184)),
+  male_body_weight_mg = list(group1 = c(30,35.7,25.1,35.1,32.3), group2 = c(36.4,32.4,37.7,30.3)),
+  
+  testes_weight = list(group1 = c(183,165,154,156,121), group2 = c(150,148,203,139)),
+  testes_length_vertical = list(group1 = c(8.3,8.1,8,8.2,7.2), group2 = c(7.5,8,8.8,7.2)),
+  testes_length_horizontal = list(group1 = c(5.1,4.8,4,4.9,4.3), group2 = c(4.5,4.8,5,4.2)),
+  
+  ductus_deferens_length = list(group1 = c(22,22), group2 = c(27,24,23)),
+  
+  cauda_epididymis_length_vertical = list(group1 = c(3.5,3), group2 = c(3,5,4.5,3.1,3.7)),
+  cauda_epididymis_length_horizontal = list(group1 = c(3.1,3), group2 = c(2.8,4,3,3.1,2.8)),
+  
+  ductus_cauda_weight_combined = list(group1 = c(79,78,66), group2 = c(103,77,86))
+)
+
+# === Step 2: Run F-tests and t-tests on all traits ===
+results <- lapply(names(data_list), function(trait) {
+  g1 <- data_list[[trait]]$group1
+  g2 <- data_list[[trait]]$group2
+  
+  ftest <- var.test(g1, g2)
+  equal_var <- ftest$p.value > 0.05
+  ttest <- t.test(g1, g2, var.equal = equal_var)
+  
+  data.frame(
+    Trait = trait,
+    Mean_Group1 = mean(g1),
+    Mean_Group2 = mean(g2),
+    SEM_Group1 = sd(g1) / sqrt(length(g1)),
+    SEM_Group2 = sd(g2) / sqrt(length(g2)),
+    Min_Group1 = min(g1),
+    Max_Group1 = max(g1),
+    Min_Group2 = min(g2),
+    Max_Group2 = max(g2),
+    F_value = ftest$statistic,
+    F_pvalue = ftest$p.value,
+    t_value = ttest$statistic,
+    df = ttest$parameter,
+    t_pvalue = ttest$p.value,
+    Equal_variance_assumed = equal_var
+  )
+})
+
+# === Step 3: Combine results and format ===
+results_df <- bind_rows(results) %>%
+  mutate(
+    Mean_SEM_Group1 = sprintf("%.2f ± %.2f", Mean_Group1, SEM_Group1),
+    Mean_SEM_Group2 = sprintf("%.2f ± %.2f", Mean_Group2, SEM_Group2),
+    Range_Group1 = sprintf("%.2f–%.2f", Min_Group1, Max_Group1),
+    Range_Group2 = sprintf("%.2f–%.2f", Min_Group2, Max_Group2)
+  ) %>%
+  select(Trait,
+         Mean_SEM_Group1, Range_Group1,
+         Mean_SEM_Group2, Range_Group2,
+         F_value, F_pvalue, Equal_variance_assumed,
+         t_value, df, t_pvalue)
+
+# === Step 4: View or save ===
+print(results_df)
+# write.csv(results_df, "gonad_ttest_summary.csv", row.names = FALSE)
+
+#-----------------------------------------------------------------------------------------------------------------------------------
+Chapter 4: Power analysis for gonad measurements (Figure S4-2)
+# Install and load the package
+install.packages("pwr")  # Only needed once
+library(pwr)
+
+# Function to calculate pooled SD and Cohen's d
+cohen_d <- function(mean1, sem1, n1, mean2, sem2, n2) {
+  sd1 <- sem1 * sqrt(n1)
+  sd2 <- sem2 * sqrt(n2)
+  pooled_sd <- sqrt((sd1^2 + sd2^2) / 2)
+  d <- abs(mean1 - mean2) / pooled_sd
+  return(list(d = d, sd1 = sd1, sd2 = sd2, pooled_sd = pooled_sd))
+}
+
+# Function to calculate power
+power_calc <- function(d, n1, n2) {
+  result <- pwr.t2n.test(n1 = n1, n2 = n2, d = d, sig.level = 0.05)
+  return(result$power)
+}
+
+# Data input: Each row = trait, with means, SEMs, and n
+traits <- data.frame(
+  Trait = c("Ovary weight", "Ovary vertical length", "Ovary horizontal length", 
+            "Uterus vertical length", "Uterus horizontal length", "Ovary+uterus weight",
+            "Testis weight", "Testis vertical length", "Testis horizontal length",
+            "Ductus deferens length", "Cauda epididymis vertical", 
+            "Cauda epididymis horizontal", "DD+CE weight"),
+  WT_mean = c(22.25, 3.07, 2.50, 14.00, 2.73, 142.50, 
+              155.80, 7.96, 4.62, 22.0, 3.25, 3.05, 74.33),
+  WT_sem = c(4.55, 0.24, 0.22, 1.22, 0.19, 15.99, 
+             10.10, 0.20, 0.20, 0.00, 0.25, 0.05, 4.18),
+  WT_n = c(4,4,4,4,4,4,5,5,5,2,2,2,3),
+  Het_mean = c(17.00, 2.45, 2.42, 12.88, 3.12, 153.00, 
+               160.00, 7.88, 4.62, 24.67, 3.86, 3.14, 88.67),
+  Het_sem = c(0.82, 0.26, 0.22, 1.39, 0.12, 15.50, 
+              14.53, 0.35, 0.17, 1.20, 0.39, 0.22, 7.62),
+  Het_n = c(4,4,4,4,4,3,4,4,4,3,5,5,3)
+)
+
+# Loop through traits to calculate d and power
+for (i in 1:nrow(traits)) {
+  trait <- traits[i, ]
+  d_vals <- cohen_d(trait$WT_mean, trait$WT_sem, trait$WT_n,
+                    trait$Het_mean, trait$Het_sem, trait$Het_n)
+  power <- power_calc(d_vals$d, trait$WT_n, trait$Het_n)
+  cat(sprintf("Trait: %-30s | Cohen's d = %.2f | Power = %.2f\n",
+              trait$Trait, d_vals$d, power))
+}
+
