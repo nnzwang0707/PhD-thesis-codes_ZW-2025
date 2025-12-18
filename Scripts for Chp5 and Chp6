@@ -126,9 +126,137 @@ result <- binom.test(successes, n, p = p0, alternative = "two.sided")
 
 # Display results
 print(result)
+#-------------------------------------------------------------------------------------------------------------------------------------------------------------------
+Chapter 5: Plasma Multiplex IL6 (14M)_transform and 2-way ANOVA (Figure 5-9a)
+library(haven)  # Load the haven package
+# Load the data from SPSS
+data <- read_sav("/Users/nsjm/Documents/PhD/Data/From Jackie-Multiplex data/Plasma Multiplex (IL6)14M_SPSS.sav")  # Replace with your actual file path
+head(data)  # Display the first few rows of the dataset
+
+
+
+# Assuming your data is named 'data' and the dependent variable is 'PlasmaIL6'
+
+# Shapiro-Wilk test for normality (test for a single variable or by group)
+# You can perform it for each level of 'Genotype' and 'Sex'
+shapiro.test(data$PlasmaIL6)  # Overall test for normality of PlasmaIL6
+
+# Alternatively, perform Shapiro-Wilk test for each group (Genotype and Sex combination)
+# Assuming Genotype and Sex are factors
+library(dplyr)
+data %>%
+  group_by(Genotype, Sex) %>%
+  summarise(shapiro_p_value = shapiro.test(PlasmaIL6)$p.value)
+
+
+# Q-Q plot for the entire data
+qqnorm(data$PlasmaIL6)
+qqline(data$PlasmaIL6, col = "red")
+
+# Identify the extreme values
+which(data$PlasmaIL6 > quantile(data$PlasmaIL6, 0.95))  # 95th percentile to find high values
+
+# Identify the extreme values (right tail) using the 95th percentile
+quantile_value <- quantile(data$PlasmaIL6, 0.95, na.rm = TRUE)  # Ignoring NA values
+
+# Find the indices of data points greater than the 95th percentile
+outliers <- which(data$PlasmaIL6 > quantile_value)
+outliers
+
+# View the outlier values
+data[outliers, "PlasmaIL6"]
+
+# Log transformation (natural log) of PlasmaIL6
+data$PlasmaIL6_log <- log(data$PlasmaIL6 + 1)  # Adding 1 to avoid log(0)
+
+#Q-Q plot to visually assess normality:
+qqnorm(data$PlasmaIL6_log)
+qqline(data$PlasmaIL6_log, col = "red")
+
+shapiro.test(data$PlasmaIL6_log)
+
+#Box-Cox transformation: This can automatically find the best transformation based on your data:
+# Box-Cox transformation
+install.packages("MASS")
+library(MASS)
+boxcox_result <- boxcox(PlasmaIL6 ~ 1, data = data, lambda = seq(-2, 2, by = 0.1))
+best_lambda <- boxcox_result$x[which.max(boxcox_result$y)]  # Best lambda value
+data$PlasmaIL6_boxcox <- (data$PlasmaIL6^best_lambda - 1) / best_lambda  # Apply Box-Cox transformation
+
+# Apply the reciprocal transformation (1/x) to PlasmaIL6
+data$PlasmaIL6_reciprocal <- 1 / data$PlasmaIL6
+
+# Q-Q plot for the reciprocal transformed data
+qqnorm(data$PlasmaIL6_reciprocal)
+qqline(data$PlasmaIL6_reciprocal, col = "red")
+
+# Shapiro-Wilk test for normality
+shapiro.test(data$PlasmaIL6_reciprocal)
+
+
+
+# Fit the Two-Way ANOVA model
+anova_result <- aov(PlasmaIL6_reciprocal ~ Genotype * Sex, data = data)
+
+# View the ANOVA table
+summary(anova_result)
+
+# Perform Tukey's HSD post-hoc test for pairwise comparisons
+tukey_result <- TukeyHSD(anova_result)
+
+# View the results of the Tukey test
+summary(tukey_result)
+
+# Install and load the "car" package for Levene's Test
+install.packages("car")
+library(car)
+
+# Convert Genotype and Sex to factors if they are not already
+data$Genotype <- as.factor(data$Genotype)
+data$Sex <- as.factor(data$Sex)
+
+# Now, run Levene's test again
+leveneTest(PlasmaIL6_reciprocal ~ Genotype * Sex, data = data)
+
+
+# Check for missing values in the dataset
+sum(is.na(data$PlasmaIL6_reciprocal))  # Check missing values in PlasmaIL6_reciprocal
+sum(is.na(data$Genotype))  # Check missing values in Genotype
+sum(is.na(data$Sex))  # Check missing values in Sex
+
+# Remove rows with missing data
+data_clean <- na.omit(data)
+
+# Check the cleaned dataset for missing values
+sum(is.na(data_clean$PlasmaIL6_reciprocal))
+sum(is.na(data_clean$Genotype))
+sum(is.na(data_clean$Sex))
+
+# Re-run the ANOVA on the cleaned dataset
+anova_result <- aov(PlasmaIL6_reciprocal ~ Genotype * Sex, data = data_clean)
+summary(anova_result)
+
+# Perform Tukey's HSD post-hoc test
+tukey_result <- TukeyHSD(anova_result)
+summary(tukey_result)
+
+# Check the structure of the Tukey HSD results
+str(tukey_result)
+
+# Accessing pairwise comparisons for the Genotype factor
+tukey_result$Genotype
+
+# Accessing pairwise comparisons for the Sex factor
+tukey_result$Sex
+
+# Accessing pairwise comparisons for the interaction term (Genotype:Sex)
+tukey_result$`Genotype:Sex`
+
+# Plot the Tukey HSD results
+plot(tukey_result)
 
 #-------------------------------------------------------------------------------------------------------------------------------------------------------------------------
-#Chapter 5: Welch's ANOVA of Plasma Multiplex IL6 data (Figure 5-9)
+#Chapter 5: Welch's ANOVA of Plasma Multiplex IL6 data (Figure 5-9b)
 install.packages("haven")  # Install the haven package
 library(haven)  # Load the haven package
 # Load the data from SPSS
@@ -201,3 +329,371 @@ ggplot(emm_df, aes(x = Age, y = emmean)) +
        x = "Age Group",
        y = "Estimated Marginal Mean Plasma IL-6 Level") +
   theme_minimal()
+
+#---------------------------------------------------------------------------------------------------------------------------------------
+Chapter 5: Polr3b Skin 14M+20M MT Analysis (Figure 5-13)
+install.packages("haven")
+library(haven)
+data <- read_sav("/Users/nsjm/Documents/PhD/Data/Histology/Skin Histology/SPSS analysis/MT/Polr3b Skin 14M+20M MT Analysis_GLM SPSS.sav")
+
+str(data)
+data$Genotype <- as.factor(data$Genotype)
+data$Age <- as.factor(data$Age)
+
+anova_result <- aov(CollagenContentArcsine ~ Genotype * Age, data = data)
+summary(anova_result)
+#-------------------------------------------------------------------------------------------------------------------------------------------
+# Chapter 5: WHAxCELLigenceAnalysis_RTCA_110325_JULIE_plot2 (Figure 5-15a)
+# Install packages if necessary
+install.packages("readxl")
+install.packages("ggplot2")
+
+# Load packages
+library(readxl)
+library(ggplot2)
+
+# Import data
+data <- read_excel("/Users/nsjm/Documents/PhD/Data/Wound Healing/RTCA /WHAxCELLigenceAnalysis_RTCA_291024_JULIE_forR.xlsx")  # Replace with your actual file path
+
+library(dplyr)
+library(tidyr)
+
+# Reshape data
+data_long <- data %>%
+  pivot_longer(cols = starts_with("WT") | starts_with("Polr3b"), 
+               names_to = c("Group", ".value"), 
+               names_sep = "_") %>%
+  mutate(Group = factor(Group, levels = c("WT", "Polr3b+/-")))
+
+ggplot(data_long, aes(x = `Time (hour)`, y = Mean, color = Group)) +
+  geom_line(size = 1) +
+  geom_errorbar(aes(ymin = Mean - SEM, ymax = Mean + SEM), width = 0.5, alpha = 0.6) +
+  scale_color_manual(values = c("WT" = "blue", "Polr3b+/-" = "red")) +
+  labs(x = "Time (hour)", y = "Normalised Cell Index", color = "Group") +
+  scale_x_continuous(breaks = c(-24, 0, 12, 24, 36, 48)) +  # Only show specific time labels
+  theme_minimal(base_size = 15) +
+  theme(panel.grid.major = element_line(color = "grey", size = 0.5))
+
+library(ggplot2)
+
+ggplot(data_long, aes(x = `Time (hour)`, y = Mean, color = Group)) +
+  geom_line(size = 1) +
+  geom_errorbar(data = subset(data_long, `Time (hour)` >= 0), 
+                aes(ymin = Mean - SEM, ymax = Mean + SEM), 
+                width = 0.5, alpha = 0.5) +  # Show SEM only for Time >= 0
+  scale_color_manual(values = c("WT" = "blue", "Polr3b+/-" = "red"),
+                     labels = c("Wild type", expression(Polr3b^"+/-"))) +  # Superscript in label
+  labs(x = "Time (hour)", y = "Normalised cell index") +  # Capitalize only the first letter
+  scale_x_continuous(breaks = c(-24, 0, 12, 24, 36, 48)) +  # Specific time labels on x-axis
+  scale_y_continuous(breaks = seq(floor(min(data_long$Mean)), ceiling(max(data_long$Mean)), by = 1)) +  # y-axis interval of 1
+  theme_minimal(base_size = 15) +
+  theme(
+    panel.grid.major.x = element_blank(),  # Remove vertical grid lines
+    panel.grid.major.y = element_line(color = "grey", size = 0.5),  # Keep horizontal grid lines
+    legend.position = "top",  # Move legend to top
+    legend.title = element_blank()  # Remove "Group" from the legend title
+  )
+
+ggplot(data_long, aes(x = `Time (hour)`, y = Mean, color = Group)) +
+  geom_line(size = 1) +
+  geom_errorbar(data = subset(data_long, `Time (hour)` >= 0), 
+                aes(ymin = Mean - SEM, ymax = Mean + SEM), 
+                width = 0.5, alpha = 0.5) +  # Show SEM only for Time >= 0
+  scale_color_manual(values = c("WT" = "blue", "Polr3b+/-" = "red"),
+                     labels = c("Wild type female", expression(italic(Polr3b)^"+/-"~female))) +  # Add "female" to labels
+  labs(x = "Time (hour)", y = "Normalised cell index") +  # Capitalize only the first letter
+  scale_x_continuous(breaks = c(-24, 0, 12, 24, 36, 48)) +  # Specific time labels on x-axis
+  scale_y_continuous(breaks = seq(floor(min(data_long$Mean)), ceiling(max(data_long$Mean)), by = 1)) +  # y-axis interval of 1
+  theme_minimal(base_size = 15) +
+  theme(
+    panel.grid.major.x = element_blank(),  # Remove vertical grid lines
+    panel.grid.major.y = element_line(color = "grey", size = 0.5),  # Keep horizontal grid lines
+    legend.position = c(0.98, 0.98),  # Move legend to top-right corner
+    legend.justification = c("right", "top"),
+    legend.direction = "horizontal",  # Align legend labels horizontally
+    legend.title = element_blank()  # Remove "Group" from the legend title
+  ) +
+  guides(color = guide_legend(label.hjust = 0, nrow = 1, byrow = TRUE, label.position = "right", 
+                              label.spacing = unit(1, "cm")))  # Increase spacing between labels
+
+#-------------------------------------------------------------------------------------------------------------------------------------
+#Chapter 6: 12+20M normalised Liver WEIGHT (Figure 6-4)
+## 0) Packages
+# Step 1 - install.packages(c("haven","dplyr","car","emmeans","effectsize","lmtest","sandwich"))
+library(haven)
+library(dplyr)
+library(car)
+library(emmeans)
+library(effectsize)
+library(lmtest)
+library(sandwich)
+
+# Step 0 - Set a reliable CRAN mirror
+options(repos = c(CRAN = "https://cloud.r-project.org"))
+
+# List the packages we need
+pkgs <- c("haven","dplyr","car","emmeans","effectsize","lmtest","sandwich")
+
+# Install any that are missing (with dependencies)
+to_install <- setdiff(pkgs, rownames(installed.packages()))
+if (length(to_install)) install.packages(to_install, dependencies = TRUE)
+
+# Load them (this will error out and tell you which one failed, if any)
+invisible(lapply(pkgs, require, character.only = TRUE))
+
+## 1) Import SPSS data
+# Replace path with your .sav file
+dat <- read_sav("/Users/nsjm/Documents/PhD/Data/Liver Pathology/Data analysis/SPSS analysis/Polr3b 20+12months Liver NormWeight_GLM for R.sav")
+
+## 2) Rename columns if needed (edit to your actual names)
+# Expecting columns: liver_norm, genotype, gender, age
+# with codes: WT=0, HET=1; Female=0, Male=1; 12M=0, 20M=1
+dat <- dat %>%
+  mutate(
+    genotype = factor(genotype, levels = c(0,1), labels = c("WT","HET")),
+    gender   = factor(gender,   levels = c(0,1), labels = c("Female","Male")),
+    age      = factor(age,      levels = c(0,1), labels = c("12M","20M"))
+  )
+
+## 3) Set contrasts for Type-III tests (sum-to-zero)
+old_contr <- options(contrasts = c("contr.sum","contr.poly"))
+
+## 4) Fit full factorial model (GLM / three-way ANOVA)
+m <- lm(liver_norm ~ genotype * gender * age, data = dat)
+
+## 5) Type-III (ANOVA) table
+anova_tbl <- Anova(m, type = "III")
+anova_tbl
+
+## 6) Effect sizes (partial eta-squared)
+eta_squared(anova_tbl, partial = TRUE)
+
+## 7) Essential assumptions
+
+# 7a) Residual normality (Q-Q plot + Shapiro on studentized residuals)
+par(mfrow = c(1,1))
+qqnorm(rstandard(m)); qqline(rstandard(m))
+shapiro.test(rstandard(m))  # Use as a guide; prioritize Q-Q plot & sample size context
+
+# 7b) Homoscedasticity (Levene’s test across the 8 cells)
+dat$cell <- interaction(dat$genotype, dat$gender, dat$age, drop = TRUE)
+leveneTest(liver_norm ~ cell, data = dat)  # center=median by default in car
+
+# 7c) Influence (Cook’s distance)
+cooks <- cooks.distance(m)
+plot(cooks, ylab = "Cook's distance", main = "Influence (Cook's D)")
+n <- nobs(m); p <- length(coef(m))
+abline(h = 4/(n - p), lty = 2)  # heuristic cutoff
+which(cooks > 4/(n - p))        # indices of potentially influential cases
+
+## 8) If Levene is significant => report HC3-robust Type-III tests (no model refit needed)
+Anova(m, type = "III", white.adjust = "hc3")  # heteroscedasticity-robust
+
+## 9) Estimated marginal means (EMMs) and simple effects
+
+# 9a) Full 3-way EMMs table
+emm3 <- emmeans(m, ~ genotype * gender * age)
+emm3
+
+# 9b) If the 3-way interaction is significant, probe two-way slices at each level of the third factor:
+# Example: genotype x gender at each age
+emmeans(m, ~ genotype * gender | age) %>% pairs(adjust = "bonferroni")
+
+# Example: genotype differences within each gender x age cell (simple-simple effects)
+contrast(emmeans(m, ~ genotype | gender * age), method = "pairwise", adjust = "bonferroni")
+
+# 9c) If interactions are non-significant, report main-effect EMMs:
+emmeans(m, ~ genotype)
+emmeans(m, ~ gender)
+emmeans(m, ~ age)
+
+## 10) Profile plots (helps interpret interactions)
+plot(emmip(m, genotype ~ age | gender), main = "Profile: genotype by age, split by gender")
+
+## 11) Restore contrasts (optional)
+options(contrasts = old_contr$contrasts)
+
+# Marginal means by gender (since main effect is significant)
+emm_gender <- emmeans(m, ~ gender)
+summary(emm_gender, infer = c(TRUE, TRUE))  # gives CIs and tests
+
+# For completeness, genotype and age
+emmeans(m, ~ genotype)
+emmeans(m, ~ age)
+
+# 1) Main-effect contrast (Male vs Female): estimate, SE, 95% CI, p
+emm_gender <- emmeans(m, ~ gender)
+contrast(emm_gender, "pairwise") %>% summary(infer = c(TRUE, TRUE))
+
+# 2) Influence sensitivity (drop obs 41 and re-test — replace 41 if your index differs)
+m_noinf <- update(m, subset = -41)
+car::Anova(m_noinf, type = "III")
+car::Anova(m_noinf, type = "III", white.adjust = "hc3")
+
+#Final assumption tests
+# 1) Independence: describe in methods (no code)
+
+# 2) Normality of residuals
+qqnorm(rstandard(m)); qqline(rstandard(m))
+shapiro.test(rstandard(m))  # supportive, not decisive
+
+# 3) Homoscedasticity across 2×2×2 cells
+dat$cell <- interaction(dat$genotype, dat$gender, dat$age, drop = TRUE)
+car::leveneTest(liver_norm ~ cell, data = dat)
+
+#Normality assumptions do not meet, use natural transform approach to transform data
+
+
+
+#---------------testing main effect only
+library(car)
+library(emmeans)
+
+## 0) factors already coded:
+# dat with liver_norm, genotype(WT/HET), gender(Female/Male), age(12M/20M) as factors
+
+## 1) Full model
+m_full <- lm(liver_norm ~ genotype*gender*age, data = dat)
+
+# Type-III for the full model (sum contrasts assumed set earlier)
+Anova(m_full, type = "III")
+
+## 2) Drop 3-way if non-significant; keep all 2-ways
+m_2way <- lm(liver_norm ~ genotype + gender + age +
+               genotype:gender + genotype:age + gender:age, data = dat)
+
+# Compare m_full vs m_2way (is the 3-way needed?)
+anova(m_2way, m_full)   # if p > .05, 3-way not needed (as in your results)
+
+# Type-III or II on the 2-way model *(interaction significance found,stick to this result)
+Anova(m_2way, type = "III")   # or type="II" (both fine here)
+
+#sig. found in the 2-way model, so perform HC3 to do the rebostness check:(don't need as Levene test is not significant)
+car::Anova(m_2way, type="III", white.adjust="hc3")
+
+
+## 3) If all 2-ways are non-significant, drop them → main-effects-only
+m_main <- lm(liver_norm ~ genotype + gender + age, data = dat)
+
+# Compare m_main vs m_2way (are any 2-ways jointly needed?)
+anova(m_main, m_2way)   # if p > .05, keep m_main
+
+# Final ANOVA for reporting main effects only
+Anova(m_main, type = "II")    # Type-II standard when no interactions
+# (Type-III will match for balanced coding; Type-II is cleaner without interactions)
+
+## 4) Assumptions on the final model (same three essentials)
+# Normality of residuals
+qqnorm(rstandard(m_main)); qqline(rstandard(m_main))
+shapiro.test(rstandard(m_main))
+
+# Homoscedasticity across the 8 cells (same test as before)
+dat$cell <- interaction(dat$genotype, dat$gender, dat$age, drop = TRUE)
+leveneTest(liver_norm ~ cell, data = dat)
+
+## 5) (Optional) EMMs for descriptive means / CIs
+emmeans(m_main, ~ genotype)
+emmeans(m_main, ~ gender)
+emmeans(m_main, ~ age)
+
+
+
+#---------------
+#Body weight
+
+## 1) Import SPSS data
+# Replace path with your .sav file
+dat <- read_sav("/Users/nsjm/Documents/PhD/Data/Liver Pathology/Data analysis/SPSS analysis/Polr3b 20+12months Whole BodyWeight_GLM for R.sav")
+
+## 2) Rename columns if needed (edit to your actual names)
+# Expecting columns: bodyweight, genotype, gender, age
+# with codes: WT=0, HET=1; Female=0, Male=1; 12M=0, 20M=1
+dat <- dat %>%
+  mutate(
+    genotype = factor(genotype, levels = c(0,1), labels = c("WT","HET")),
+    gender   = factor(gender,   levels = c(0,1), labels = c("Female","Male")),
+    age      = factor(age,      levels = c(0,1), labels = c("12M","20M"))
+  )
+
+## 3) Set contrasts for Type-III tests (sum-to-zero)
+old_contr <- options(contrasts = c("contr.sum","contr.poly"))
+
+## 4) Fit full factorial model (GLM / three-way ANOVA)
+m <- lm(bodyweight ~ genotype * gender * age, data = dat)
+
+## 5) Type-III (ANOVA) table
+anova_tbl <- Anova(m, type = "III")
+anova_tbl
+
+## 6) Effect sizes (partial eta-squared)
+eta_squared(anova_tbl, partial = TRUE)
+
+## 7) Essential assumptions
+
+# 7a) Residual normality (Q-Q plot + Shapiro on studentized residuals)
+par(mfrow = c(1,1))
+qqnorm(rstandard(m)); qqline(rstandard(m))
+shapiro.test(rstandard(m))  # Use as a guide; prioritize Q-Q plot & sample size context
+
+# 7b) Homoscedasticity (Levene’s test across the 8 cells)
+dat$cell <- interaction(dat$genotype, dat$gender, dat$age, drop = TRUE)
+leveneTest(bodyweight ~ cell, data = dat)  # center=median by default in car
+
+# 7c) Influence (Cook’s distance)
+cooks <- cooks.distance(m)
+plot(cooks, ylab = "Cook's distance", main = "Influence (Cook's D)")
+n <- nobs(m); p <- length(coef(m))
+abline(h = 4/(n - p), lty = 2)  # heuristic cutoff
+which(cooks > 4/(n - p))        # indices of potentially influential cases
+
+#---------------testing main effect only
+library(car)
+library(emmeans)
+
+## 0) factors already coded:
+# dat with liver_norm, genotype(WT/HET), gender(Female/Male), age(12M/20M) as factors
+
+## 1) Full model
+m_full <- lm(bodyweight ~ genotype*gender*age, data = dat)
+
+# Type-III for the full model (sum contrasts assumed set earlier)
+Anova(m_full, type = "III")
+
+## 2) Drop 3-way if non-significant; keep all 2-ways
+m_2way <- lm(bodyweight ~ genotype + gender + age +
+               genotype:gender + genotype:age + gender:age, data = dat)
+
+# Compare m_full vs m_2way (is the 3-way needed?)
+anova(m_2way, m_full)   # if p > .05, 3-way not needed (as in your results)
+
+# Type-III or II on the 2-way model *(interaction significance found,stick to this result)
+Anova(m_2way, type = "III")   # or type="II" (both fine here)
+
+#sig. found in the 2-way model, so perform HC3 to do the rebostness check:(don't need as Levene test is not significant)
+car::Anova(m_2way, type="III", white.adjust="hc3")
+
+
+## 3) If all 2-ways are non-significant, drop them → main-effects-only
+m_main <- lm(bodyweight ~ genotype + gender + age, data = dat)
+
+# Compare m_main vs m_2way (are any 2-ways jointly needed?)
+anova(m_main, m_2way)   # if p > .05, keep m_main
+
+# Final ANOVA for reporting main effects only
+Anova(m_main, type = "II")    # Type-II standard when no interactions
+# (Type-III will match for balanced coding; Type-II is cleaner without interactions)
+
+## 4) Assumptions on the final model (same three essentials)
+# Normality of residuals
+qqnorm(rstandard(m_main)); qqline(rstandard(m_main))
+shapiro.test(rstandard(m_main))
+
+# Homoscedasticity across the 8 cells (same test as before)
+dat$cell <- interaction(dat$genotype, dat$gender, dat$age, drop = TRUE)
+leveneTest(bodyweight ~ cell, data = dat)
+
+## 5) (Optional) EMMs for descriptive means / CIs
+emmeans(m_main, ~ genotype)
+emmeans(m_main, ~ gender)
+emmeans(m_main, ~ age)
+
