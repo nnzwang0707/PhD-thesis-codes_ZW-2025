@@ -1,0 +1,865 @@
+#Chapter 1 (Figure 1-1): Life expectancy at birth in the United Kingdom (1980-2023) for males and females
+
+library(readxl)
+library(dplyr)
+library(ggplot2)
+library(tidyr)
+
+# 1. Read the Excel file you generated
+df <- read_excel("/Users/nsjm/Documents/PhD/Data/R results/Life expectancy/ONS_life_expectancy_uk_period_MF_at_birth.xlsx")
+
+# Keep Period order as in the file
+df <- df %>%
+  mutate(Period = factor(Period, levels = Period),
+         index  = as.numeric(Period))   # numeric index for shading/axis
+
+# Long format for ggplot
+df_long <- df %>%
+  pivot_longer(cols = c(Male, Female),
+               names_to = "Sex",
+               values_to = "LifeExp")
+
+# ---- 2. Shading data: wide blue bands every 3 periods ----
+# We shade indices 1, 4, 7, ... and let each band span 3 periods
+shade_df <- df %>%
+  filter(index %% 3 == 1) %>%
+  mutate(
+    xmin = index - 0.5,
+    xmax = index + 1.5,
+    ymin = -Inf,
+    ymax = Inf
+  )
+
+# ---- 3. X-axis labels: label every 2nd period ----
+period_labels <- levels(df$Period)
+label_index   <- seq(1, length(period_labels), by = 2)
+
+# ---- 4. Plot ----
+p <- ggplot() +
+  # vertical blue shading (semi-transparent)
+  geom_rect(data = shade_df,
+            aes(xmin = xmin, xmax = xmax, ymin = ymin, ymax = ymax),
+            fill = "#c6dbef", alpha = 0.30) +
+  
+  # lines and points
+  geom_line(data = df_long,
+            aes(x = index, y = LifeExp, colour = Sex, group = Sex),
+            size = 1) +
+  geom_point(data = df_long,
+             aes(x = index, y = LifeExp, colour = Sex),
+             size = 2) +
+  
+  # manual colours: Male blue, Female black
+  scale_colour_manual(values = c("Male" = "#1f77b4", "Female" = "black")) +
+  
+  # x-axis: numeric index mapped to period labels
+  scale_x_continuous(
+    breaks = label_index,
+    labels = period_labels[label_index],
+    expand = c(0.01, 0.01)
+  ) +
+  
+  # y-axis: 2.5 steps
+  scale_y_continuous(
+    name   = "Life expectancy in years",
+    breaks = seq(70, 85, by = 2.5),
+    limits = c(70, 85)
+  ) +
+  
+  theme_classic(base_size = 12) +
+  theme(
+    legend.position   = "bottom",
+    legend.title      = element_blank(),
+    axis.text.x       = element_text(angle = 45, hjust = 1, vjust = 1),
+    axis.title.x      = element_blank(),
+    
+    # horizontal gridlines only
+    panel.grid.major.y = element_line(color = "grey80", size = 0.3),
+    panel.grid.minor.y = element_blank(),
+    panel.grid.major.x = element_blank(),
+    panel.grid.minor.x = element_blank()
+  )
+
+# Show in RStudio / R
+p
+
+# ---- 5. Save a wide version for your thesis ----
+ggsave("life_expectancy_uk_MF_wide.png",
+       plot   = p,
+       width  = 12,   # make this bigger if you want even wider
+       height = 5,
+       dpi    = 300)
+
+#-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+# Chapter 4: LitterSize_GLMM_from Stat Prof (Figure 4-4)
+library(ggplot2)
+library(lme4)
+library(DHARMa)
+rm(list = ls())
+
+#Question: Is there a difference in ave litter size between Polr3b+/- and WT breeding pairs, regardless of sex?
+
+# Run the following code
+# Specify the full path to the CSV file
+file_path <- "/Users/nsjm/Documents/PhD/Fecundity Data/R analysis/FecundityDataLitterSize_ZW.csv"
+
+# Read the CSV file using the specified path and remove missing values and unused factor levels
+#dat <- droplevels(na.omit(read.csv(file_path, stringsAsFactors = TRUE)))
+
+# Now, create the 'litter.fac' factor
+#dat$litter.fac <- factor(dat$litter)
+
+# Instead running this
+# load data, dropping rows with NAs
+dat <- 
+  droplevels(na.omit(read.csv("/Users/nsjm/Documents/PhD/Fecundity Data/R analysis/FecundityDataLitterSize_ZW.csv",
+           stringsAsFactors = TRUE)))
+
+# create litter factor
+dat$litter.fac <- factor(dat$litter)
+
+
+# two ways to make WT the reference category
+#dat$genotype <- relevel(dat$genotype, ref = "WT")
+dat$genotype <- factor(dat$genotype, c("WT", "Het"))
+
+
+# have look at the data
+head(dat)
+tail(dat)
+table(dat$litter, dat$genotype)
+table(table(dat$parent.ID))
+hist(dat$litter_size, breaks = 50) #it is normal distributed
+
+
+# plot litter size over litter number by genotype
+ggplot(data = dat, mapping = aes(x = jitter(litter, factor = 0.1), y = litter_size, 
+                                 group = parent.ID, colour = genotype)) +
+  geom_point(alpha = 0.5, size = 2) +
+  geom_line(alpha = 0.2) +
+  facet_wrap(~ genotype)
+
+
+# fit a Poisson GLM
+fit.pois <- glmer(litter_size ~ genotype + litter.fac + (1 | parent.ID),
+                  family = poisson, data = dat)
+# ...change litter.fac to litter to make it a trend rather than a factor
+
+# check the distributional assumptions using DHARMa
+simulateResiduals(fit.pois, n = 1000, plot = TRUE)
+# ... fit is apparently very good. No significant overdispersion, 
+# which is relevant for a Poisson model
+
+# test the two predictors
+drop1(fit.pois, test = "Chisq")
+
+# look at the parameter estimates
+summary(fit.pois)
+# note that the variance estimate is zero - there is no
+# effect of parent ID
+
+# convert to relative rates
+exp(fixef(fit.pois))
+# ...liter size is 20% higher in Het relative to WT
+# 95% CI:
+exp(confint(fit.pois, 3:4))
+
+# plot predictions
+library(ggeffects)
+# plot the predictions from the fitted model
+gp <- ggpredict(fit.pois, terms = c("genotype", "litter"))
+plot(gp) 
+
+
+# try a negative binomial GLMM
+fit.nb <- glmer.nb(litter_size ~ litter.fac + genotype + (1 | parent.ID),
+                  data = dat)
+# ...the warnings seem not to indicate anything serious (I checked this using the
+# glmmTMB package)
+
+# note that the NB model has the same likelihood as the Poisson model
+logLik(fit.nb)
+logLik(fit.pois)
+# this tells us that the fit is not improved by the NB, which models overdispersion.
+# this tallies with the NB dispersion parameter estimate, which is ~400,000.
+# the larger this parameter is, the less dispersed and the closer to
+# Poisson the NB becomes, so the NB model is basically Poisson.
+
+# simulate some Poisson and NB data to illustrate this
+hist(rpois(1000, lambda = 10)) # Poisson
+hist(rnbinom(1000, mu = 10, size = 1)) # high dispersion
+hist(rnbinom(1000, mu = 10, size = 400000)) # basically the same as Poisson
+
+
+# simulating from the fitted model is a great way to assess fit.
+# running these rows repeatedly suggests that the spread of the observed 
+# data has less spread than the model-simulated data (sd comparing), so we might have 
+# underdispersion.
+dat$litter_size.sim <- simulate(fit.pois, 1)[[1]]
+boxplot(list(Sim = dat$litter_size.sim, Obs = dat$litter_size))
+sapply(dat[, c("litter_size", "litter_size.sim")], sd)
+
+# the easiest way to deal with this is to fit a Gaussian GLMM
+fit.lm <- lmer(litter_size ~ genotype + litter + (1 | parent.ID), data = dat)
+simulateResiduals(fit.lm, n = 1000, plot = TRUE)
+drop1(fit.lm, test = "Chisq")
+summary(fit.lm)
+
+dat$litter_size.sim <- simulate(fit.lm, 1)[[1]]
+boxplot(list(Sim = dat$litter_size.sim, Obs = dat$litter_size))
+sapply(dat[, c("litter_size", "litter_size.sim")], sd)
+
+
+# Load the ggeffects package
+library(ggeffects)
+
+gp <- ggpredict(fit.lm, terms = c("genotype", "litter"))
+plot(gp) 
+
+#--------------------------------------------------------------------------------
+#my adding line: testing litter slope within each genotype: (no need as no significant)
+# Load the emmeans package
+library(emmeans)
+
+#Need to refit the model including an interaction to estimate the slope of litter within each genotype:
+fit.lm.interact <- lmer(litter_size ~ genotype * litter + (1 | parent.ID), data = dat)
+
+# Run emtrends to get the slope (trend) of litter across time for each genotype
+litter_slope_by_genotype <- emtrends(fit.lm.interact, ~ genotype, var = "litter")
+summary(litter_slope_by_genotype, infer = c(TRUE, TRUE))
+
+#----------------------------------------------------------------------------------------------------------------------------------------------
+#Chapter 4: LitterSize_4Crosses_GLMM (Figure 4-4)
+getwd()  # Check your current working directory
+read.csv("/Users/nsjm/Documents/PhD/Fecundity Data/R analysis/FecundityDataLitterSize4Crosses_ZW.csv")
+
+library(lme4)
+library(DHARMa)
+
+# Clean the environment
+rm(list = ls())
+
+# Load your data
+dat <- read.csv("/Users/nsjm/Documents/PhD/Fecundity Data/R analysis/FecundityDataLitterSize4Crosses_ZW.csv", stringsAsFactors = TRUE)
+
+head(dat)
+
+# Check structure
+str(dat)
+
+#clean dataset
+dat <- droplevels(na.omit(read.csv("/Users/nsjm/Documents/PhD/Fecundity Data/R analysis/FecundityDataLitterSize4Crosses_ZW.csv", stringsAsFactors = TRUE)))
+
+# Relevel factors (WT and F as references)
+dat$genotype <- factor(dat$genotype, levels = c("WT", "Het"))
+dat$sex <- factor(dat$sex, levels = c("F", "M"))
+
+#Check whether litter size looks like count data
+hist(dat$litter_size,breaks=50) #it is normal distributed
+
+
+# Fit GLMM with interaction - lme4
+fit.cross.pois <- glmer(litter_size ~ sex * genotype + litter + (1 | parent.ID),
+                  family = poisson, data = dat)
+
+# Residual check - DHARMa
+simulateResiduals(fit.cross.pois,n=1000,plot = TRUE)
+
+# Significance
+summary(fit.cross.pois)
+drop1(fit.cross.pois, test = "Chisq")
+
+dat$litter_size.sim <- simulate(fit.cross.pois, 1)[[1]]
+boxplot(list(Sim = dat$litter_size.sim, Obs = dat$litter_size))
+sapply(dat[, c("litter_size", "litter_size.sim")], sd)
+
+#OR Fit Gaussian GLMM with interaction
+fit.cross.lm <- lmer(litter_size ~ sex * genotype + litter + (1 | parent.ID), data = dat)
+
+# Residual check - DHARMa
+simulateResiduals(fit.cross.lm,n=1000,plot = TRUE)
+
+dat$litter_size.sim <- simulate(fit.cross.lm, 1)[[1]]
+boxplot(list(Sim = dat$litter_size.sim, Obs = dat$litter_size))
+sapply(dat[, c("litter_size", "litter_size.sim")], sd)
+
+#finally decided to use Gaussian GLMM after model diagnostics:
+
+library(lmerTest)
+fit.cross.lm <- lmer(litter_size ~ sex * genotype + litter + (1 | parent.ID), data = dat)
+
+# Summary for t-values
+summary(fit.cross.lm)
+
+# F-tests for fixed effects
+anova(fit.cross.lm, type = 3)
+
+#Now, Since drop1() only showed comparisons one term at a time, and it doesnt split up interaction terms unless needed
+#To get full testing of all fixed effects (main+interation), use:
+
+install.packages("car")
+library(car)
+
+Anova(fit.cross.pois, type = "III")  # capital A
+
+#(Note:drop1() with test = "Chisq" is widely used to test the contribution of each model term via likelihood ratio tests — this is the preferred method in lme4.
+#However, main effects (like sex and genotype) can’t be tested individually in drop1() when they’re part of an interaction, so:
+#You use Anova(type = "III") to separately assess their individual effects.
+#Both methods test the same model, just in slightly different ways. You're not mixing apples and oranges — more like Fuji and Gala).
+
+#TRY NEGATIVE BINOMIAL
+#result:similar value, so poisson is enough
+fit.cross.nb <- glmer.nb(litter_size ~ sex * genotype + litter + (1 | parent.ID),
+                         data = dat)
+
+logLik(fit.cross.pois)
+logLik(fit.cross.nb)
+
+#SIMULATE TO CHECK
+#result:boxplot of sim and obs data are similar in spread and median, and no major skew/shape mismatch, indicate the model is not misspecified
+#sd is similar, suggest no obvious overdispersion
+#Poisson is appropriate
+dat$litter_size.sim <- simulate(fit.cross.pois, 1)[[1]]
+boxplot(list(Sim = dat$litter_size.sim, Obs = dat$litter_size))
+sapply(dat[, c("litter_size", "litter_size.sim")], sd)
+
+#-------------------------------------------------------------------------------------------------------------------------------------------
+#Chapter 4: Litter NUMBER Model choice_Numeric or factor variable (supplementary analysis for Figure 4-4)
+# Load required libraries
+library(ggplot2)
+library(lme4)
+library(DHARMa)
+library(ggeffects)
+
+# Clean the environment
+rm(list = ls())
+
+# Load your data
+file_path <- "/Users/nsjm/Documents/PhD/Fecundity Data/R analysis/FecundityDataLitterSize_ZW.csv"
+dat <- droplevels(na.omit(read.csv(file_path, stringsAsFactors = TRUE)))
+
+# Set factor levels for genotype (WT as reference)
+dat$genotype <- factor(dat$genotype, levels = c("WT", "Het"))
+
+# OPTIONAL: Treat litter number as a factor (uncomment if needed)
+# dat$litter <- factor(dat$litter)
+
+# Check structure
+str(dat)
+table(dat$litter, dat$genotype)
+hist(dat$litter_size, breaks = 50)
+
+# Visualise data: mean litter size by litter number and genotype
+ggplot(dat, aes(x = litter, y = litter_size, colour = genotype)) +
+  stat_summary(fun = mean, geom = "line", size = 1) +
+  stat_summary(fun.data = mean_se, geom = "errorbar", width = 0.2) +
+  facet_wrap(~ genotype) +
+  theme_minimal()
+
+# Fit model with litter as numeric (trend)
+fit_lm_trend <- lmer(litter_size ~ genotype + litter + (1 | parent.ID), data = dat)
+
+# Fit model with litter as factor (nonlinear)
+fit_lm_categorical <- lmer(litter_size ~ genotype + factor(litter) + (1 | parent.ID), data = dat)
+
+# Compare models
+AIC(fit_lm_trend, fit_lm_categorical)
+
+# Check residuals (choose the better model)(trend is better)
+simulateResiduals(fit_lm_trend, plot = TRUE)       # or fit_lm_categorical
+simulateResiduals(fit_lm_categorical, plot = TRUE)   
+
+# Model summary and fixed effects test
+summary(fit_lm_trend)
+drop1(fit_lm_trend, test = "Chisq")
+
+summary(fit_lm_categorical)
+drop1(fit_lm_categorical, test = "Chisq")
+
+# Plot predictions from model
+gp <- ggpredict(fit_lm_trend, terms = c("genotype", "litter"))
+plot(gp)
+
+#-------------------------------------------------------------------------------------------------------------------------------------------------------------
+Chapter 4: PupWeight_GLMM (Figure 4-5a and 4-7)
+# Load required packages
+library(ggplot2)
+library(lme4)
+library(DHARMa)
+library(ggeffects)
+
+# Clean the environment
+rm(list = ls())
+
+# Load your data
+file_path <- "/Users/nsjm/Documents/PhD/Fecundity Data/R analysis/FecundityDataLitterWeight_ZW.csv"
+dat_weight <- droplevels(na.omit(read.csv(file_path, stringsAsFactors = TRUE)))
+
+# Set factor levels
+dat_weight$litter.fac <- factor(dat_weight$litter)
+dat_weight$genotype <- factor(dat_weight$genotype, levels = c("WT", "Het"))
+
+# Inspect data
+head(dat_weight)
+hist(dat_weight$mean_pup_weight, breaks = 30)  # updated!
+
+# Normal distributed, so can Fit Gaussian GLMM using mean pup weight
+fit.weight <- lmer(mean_pup_weight ~ genotype + litter + (1 | parent.ID), data = dat_weight)
+
+# Residual diagnostics
+simulateResiduals(fit.weight, plot = TRUE)
+
+#SIMULATE TO CHECK
+#result:one possible outlier showed in boxplot of obs data, but 
+#in simulateResiduals check, asterisk is present on the same data point but
+#the outlier test p=0.38122, indicates the current model is robust enough to handle it.
+dat_weight$mean_pup_weight.sim <- simulate(fit.weight, 1)[[1]]
+boxplot(list(Sim = dat_weight$mean_pup_weight.sim, Obs = dat_weight$mean_pup_weight))
+sapply(dat_weight[, c("mean_pup_weight", "mean_pup_weight.sim")], sd)
+
+#Gaussian GLMM is a good fit for the average pup weight data. Residuals look fine, no over- or underdispersion, and assumptions are met.
+# Summary + significance
+summary(fit.weight)
+drop1(fit.weight, test = "Chisq")
+
+# Predictions + plot
+gp_weight <- ggpredict(fit.weight, terms = c("genotype", "litter"))
+plot(gp_weight)
+
+#--------------------------------------------------------------------------------------------------------------------------------------------------------
+#Chapter 4: PupWeight_4Crosses_GLMM (Figure 4-5b)
+# Load required packages
+library(ggplot2)
+library(lme4)        # for fitting GLMMs
+library(lmerTest)    # for t-values, df, and p-values in GLMMs (no needs for Gaussian)
+library(DHARMa)      # for residual diagnostics
+library(emmeans)     # for estimating slopes within groups
+
+# Clean the environment
+rm(list = ls())
+
+# Step 1: Load the dataset
+file_path <- "/Users/nsjm/Documents/PhD/Fecundity Data/R analysis/FecundityDataLitterWeight4Crosses_ZW.csv"
+dat <- read.csv(file_path, stringsAsFactors = TRUE)
+
+
+# Step 2: Clean and format variables
+dat <- droplevels(na.omit(dat))  # remove missing values and unused factor levels
+colnames(dat) <- c("parent.ID", "litter", "mean_pup_weight", "genotype", "sex")
+
+# Relevel factors: WT and Female as reference levels
+dat$genotype <- factor(dat$genotype, levels = c("WT", "Het"))
+dat$sex <- factor(dat$sex, levels = c("F", "M"))
+
+head(dat)
+str(dat)
+#Check whether litter size looks like count data
+hist(dat$mean_pup_weight,breaks=50)
+
+# Step 3: Fit the full GLMM model
+# Outcome: mean pup weight per litter (continuous)
+# Fixed effects: sex, genotype, litter number, and their interaction
+# Random effect: parent.ID (to account for repeated litters from the same pair)
+fit.weight4crosses <- lmer(mean_pup_weight ~ sex * genotype + litter + (1 | parent.ID), data = dat)
+
+# Step 4: Residual diagnostics
+# Check model fit and assumptions using simulated residuals
+simulateResiduals(fit.weight4crosses, plot = TRUE)
+
+# Step 5: Model output
+# Get coefficient estimates, t-values, p-values, and standard errors
+summary(fit.weight4crosses)
+
+# Step 6: Model validation
+# Use likelihood ratio tests to see if each term improves the model
+drop1(fit.weight4crosses, test = "Chisq")
+
+install.packages("car")
+library(car)
+
+Anova(fit.weight4crosses, type = "III")  # capital A
+
+#OR choose the following:
+# F-tests for fixed effects
+anova(fit.weight4crosses, type = 3)
+
+# Step 7: Additional residual validation *(EVIDENCE OF GOOD MODEL FITTED)
+# Simulate new response from model, compare with observed
+dat$simulated <- simulate(fit.weight4crosses, 1)[[1]]
+boxplot(list(Simulated = dat$simulated, Observed = dat$mean_pup_weight))
+sapply(dat[, c("mean_pup_weight", "simulated")], sd)
+
+
+#--------------------------------OPTIONAL (DECIDED NOT TO INCLUDED)---------------
+# Step 8: Test whether litter weight decreases over time within each genotype
+# Use a separate model with genotype:litter interaction
+fit.litter_by_genotype <- lmer(mean_pup_weight ~ genotype * litter + (1 | parent.ID), data = dat)
+
+# Step 9: Estimate the slope of litter number within each genotype group
+# This shows whether average pup weight decreases across litters separately for WT and Het
+emtrends(fit.litter_by_genotype, ~ genotype, var = "litter", infer = c(TRUE, TRUE))
+
+#-----------------------------------------------------------------------------------------------------------------------------------------------------
+#Chapter 4: FemalePupWeight_4Crosses (Figure 4-6a)
+# Load required packages
+library(lme4)        # for fitting GLMMs
+library(DHARMa)      # for residual diagnostics
+library(lmerTest)
+# Clean the environment
+rm(list = ls())
+
+# Step 1: Load the dataset
+file_path <- "/Users/nsjm/Documents/PhD/Fecundity Data/R analysis/FecundityDataFemaleLitterWeight4Crosses_ZW.csv"
+dat <- read.csv(file_path, stringsAsFactors = TRUE)
+
+
+# Step 2: Clean and format variables
+dat <- droplevels(na.omit(dat))  # remove missing values and unused factor levels
+colnames(dat) <- c("parent.ID", "litter", "mean_pup_weight", "genotype", "sex")
+
+# Relevel factors: WT and Female as reference levels
+dat$genotype <- factor(dat$genotype, levels = c("WT", "Het"))
+dat$sex <- factor(dat$sex, levels = c("F", "M"))
+
+head(dat)
+str(dat)
+#Check whether litter size looks like count data
+hist(dat$mean_pup_weight,breaks=50)
+
+# Step 3: Fit the full GLMM model
+# Outcome: mean pup weight per litter (continuous)
+# Fixed effects: sex, genotype, litter number, and their interaction
+# Random effect: parent.ID (to account for repeated litters from the same pair)
+fit.feweight4crosses <- lmer(mean_pup_weight ~ sex * genotype + litter + (1 | parent.ID), data = dat)
+
+# Step 4: Residual diagnostics
+# Check model fit and assumptions using simulated residuals
+simulateResiduals(fit.feweight4crosses, plot = TRUE)
+
+# Step 5: Model output
+# Get coefficient estimates, t-values, p-values, and standard errors
+summary(fit.feweight4crosses)
+
+# Step 6: Model validation
+# Use likelihood ratio tests to see if each term improves the model
+drop1(fit.feweight4crosses, test = "Chisq")
+
+install.packages("car")
+library(car)
+
+Anova(fit.feweight4crosses, type = "III")  # capital A
+
+anova(fit.feweight4crosses, type = 3)
+
+# Step 7: Additional residual validation *(EVIDENCE OF GOOD MODEL FITTED)
+# Simulate new response from model, compare with observed
+dat$simulated <- simulate(fit.feweight4crosses, 1)[[1]]
+boxplot(list(Simulated = dat$simulated, Observed = dat$mean_pup_weight))
+sapply(dat[, c("mean_pup_weight", "simulated")], sd)
+
+#----------------------------------------------------------------------------------------------------------------------------------------------------------
+#Chapter 4: MalePupWeight_4Crosses (Figure 4-6b)
+# Load required packages
+library(lme4)        # for fitting GLMMs
+library(DHARMa)      # for residual diagnostics
+library(lmerTest)
+# Clean the environment
+rm(list = ls())
+
+# Step 1: Load the dataset
+file_path <- "/Users/nsjm/Documents/PhD/Fecundity Data/R analysis/FecundityDataMaleLitterWeight4Crosses_ZW.csv"
+dat <- read.csv(file_path, stringsAsFactors = TRUE)
+
+
+# Step 2: Clean and format variables
+dat <- droplevels(na.omit(dat))  # remove missing values and unused factor levels
+colnames(dat) <- c("parent.ID", "litter", "mean_pup_weight", "genotype", "sex")
+
+# Relevel factors: WT and Female as reference levels
+dat$genotype <- factor(dat$genotype, levels = c("WT", "Het"))
+dat$sex <- factor(dat$sex, levels = c("F", "M"))
+
+head(dat)
+str(dat)
+#Check whether litter size looks like count data
+hist(dat$mean_pup_weight,breaks=50)
+
+# Step 3: Fit the full GLMM model
+# Outcome: mean pup weight per litter (continuous)
+# Fixed effects: sex, genotype, litter number, and their interaction
+# Random effect: parent.ID (to account for repeated litters from the same pair)
+fit.maweight4crosses <- lmer(mean_pup_weight ~ sex * genotype + litter + (1 | parent.ID), data = dat)
+
+# Step 4: Residual diagnostics
+# Check model fit and assumptions using simulated residuals
+simulateResiduals(fit.maweight4crosses, plot = TRUE)
+
+# Step 5: Model output
+# Get coefficient estimates, t-values, p-values, and standard errors
+summary(fit.maweight4crosses)
+
+# Step 6: Model validation
+# Use likelihood ratio tests to see if each term improves the model
+drop1(fit.maweight4crosses, test = "Chisq")
+
+install.packages("car")
+library(car)
+
+Anova(fit.maweight4crosses, type = "III")  # capital A
+
+anova(fit.maweight4crosses, type = 3)
+
+# Step 7: Additional residual validation *(EVIDENCE OF GOOD MODEL FITTED)
+# Simulate new response from model, compare with observed
+dat$simulated <- simulate(fit.maweight4crosses, 1)[[1]]
+boxplot(list(Simulated = dat$simulated, Observed = dat$mean_pup_weight))
+sapply(dat[, c("mean_pup_weight", "simulated")], sd)
+
+#-----------------------------------------------------------------------------------------------------------------------------------------------------------
+#Chapter 4: Pre-weaning mortality_ggeffectsPlot (Figure 4-8)
+# Load required packages
+library(lme4)
+library(DHARMa)
+library(ggeffects)
+library(lmerTest)
+# Clean environment
+rm(list = ls())
+
+# Load data
+file_path <- "/Users/nsjm/Documents/PhD/Fecundity Data/R analysis/Pre-weaningMortality.csv"  
+dat <- droplevels(na.omit(read.csv(file_path, stringsAsFactors = TRUE)))
+
+# Set WT as reference for genotype
+dat$genotype <- factor(dat$genotype, levels = c("WT", "Het"))
+
+# Set Female (F) as reference for sex
+dat$sex <- factor(dat$sex, levels = c("F", "M"))
+
+
+# Inspect data
+head(dat)
+
+# Check structure
+str(dat)
+
+# Fit binomial GLMM
+fit.mortality.genotype <- glmer(cbind(dead_pups, alive_pups) ~ genotype + litter + (1 | parent.ID),
+                                family = binomial, data = dat)
+#or not used
+fit.mortality.genotype.interaction <- glmer(cbind(dead_pups, alive_pups) ~ genotype * litter + (1 | parent.ID),
+                                            family = binomial, data = dat)
+
+
+# Residual diagnostics
+simulateResiduals(fit.mortality.genotype, plot = TRUE)
+
+# Model summary
+summary(fit.mortality.genotype)
+
+# Test fixed effects
+library(car)
+Anova(fit.mortality.genotype, type = "III")  # Type III tests for genotype and litter
+
+anova(fit.mortality.genotype, type = 3)
+
+# Alternative: drop1() if you prefer
+drop1(fit.mortality.genotype, test = "Chisq")
+
+#-------------------------------------------------------------------------------
+#ANALYSIS BY GENOTYPE X SEX (full two-way structure)
+
+# Fit full model
+fit.mortality.sexgeno <- glmer(cbind(dead_pups, alive_pups) ~ sex * genotype + litter + (1 | parent.ID),
+                               family = binomial, data = dat)
+
+# Residual diagnostics
+simulateResiduals(fit.mortality.sexgeno, plot = TRUE)
+
+# Model summary
+summary(fit.mortality.sexgeno)
+
+# Test fixed effects
+Anova(fit.mortality.sexgeno, type = "III")  # Test sex, genotype, litter, interaction
+
+# Alternative: drop1() validation
+drop1(fit.mortality.sexgeno, test = "Chisq")
+
+#------------------------------------------------------------------------------
+#ggeffect plot - GLMM predicted probabilities across litter numbers
+library(ggeffects)
+gp <- ggpredict(fit.mortality.genotype, terms = "litter")
+plot(gp)
+
+
+#publishable quality ggeffects plot: 
+
+head(gp)
+table(dat$litter, dat$genotype)
+unique(gp$group)
+
+# for predicted ggeffect plot: more polished one:
+# Step 0: Load libraries
+# Step 0: Load libraries
+library(lme4)
+library(ggeffects)
+library(ggplot2)
+
+# Step 0: Make litter a factor
+dat$litter <- factor(dat$litter)
+
+# Step 1: Fit model
+fit.mortality.genotype <- glmer(cbind(dead_pups, alive_pups) ~ genotype + litter + (1 | parent.ID),
+                                family = binomial, data = dat)
+
+# Step 2: Get prediction
+gp <- ggpredict(fit.mortality.genotype, terms = c("litter", "genotype"))
+
+# Step 3: Nature/Science style Plot
+ggplot(gp, aes(x = as.numeric(as.character(x)), y = predicted, group = group)) +
+  geom_line(aes(color = group), linewidth = 0.75) +
+  geom_point(aes(color = group, shape = group), size = 1.8) +
+  geom_ribbon(aes(ymin = conf.low, ymax = conf.high, fill = group), alpha = 0.15, color = NA, show.legend = FALSE) +
+  scale_color_manual(
+    values = c("WT" = "#0000FF", "Het" = "#FF0000"),
+    labels = c("Wild type", expression(italic("Polr3b")^"+/-"))
+  ) +
+  scale_fill_manual(
+    values = c("WT" = "#0000FF", "Het" = "#FF0000")
+  ) +
+  scale_shape_manual(
+    values = c("WT" = 16, "Het" = 15),
+    labels = c("Wild type", expression(italic("Polr3b")^"+/-"))
+  ) +
+  labs(
+    x = "",
+    y = "Model-predicted probability of pup death \nat 21 days",
+    color = NULL,
+    shape = NULL
+  ) +
+  scale_x_continuous(
+    breaks = 1:4,
+    labels = paste0("Litter ", 1:4)
+  ) +
+  scale_y_continuous(
+    limits = c(0, 1),
+    breaks = seq(0, 1, 0.2),
+    labels = function(x) format(round(x, 1), nsmall = 1)
+  ) +
+  theme_minimal(base_size = 14) +    # Base font size 14 (slightly smaller)
+  theme(
+    panel.grid.major = element_blank(),
+    panel.grid.minor = element_blank(),
+    axis.line = element_line(color = "black", linewidth = 1.0),
+    axis.ticks = element_line(color = "black", linewidth = 1.0),
+    axis.text = element_text(color = "black", face = "bold"),
+    axis.title = element_text(face = "bold"),
+    legend.position = c(0.95, 0.95),
+    legend.justification = c("right", "top"),
+    legend.box.just = "right",
+    legend.text = element_text(size = 12, hjust = 0),
+    plot.title = element_text(hjust = 0.5)
+  )
+# Save Version 2
+ggsave("~/Users/nsjm/Documents/PhD/Writing_Report_Chapters/Chapter 4 - Fecundity Chapter/Preweaning_Mortality_Predicted_NatureVersion.png",
+       plot = last_plot(), width = 7, height = 4.5, dpi = 600)
+1
+
+
+#--------------------------------------------------------------------------------
+#ACTUAL DATA PLOT OF MORTALITY OVER LITTER NUMBER:
+# Load libraries
+library(ggplot2)
+library(dplyr)
+
+# Step 0: Recalculate actual mortality rate per litter
+dat <- dat %>%
+  mutate(mortality_rate = dead_pups / (dead_pups + alive_pups))
+
+# Step 1: Summarize mean ± SEM for each genotype × litter group
+dat_summary <- dat %>%
+  group_by(litter, genotype) %>%
+  summarise(
+    mean_mortality = mean(mortality_rate, na.rm = TRUE),
+    sem_mortality = sd(mortality_rate, na.rm = TRUE) / sqrt(n()),
+    n = n()
+  ) %>%
+  ungroup()
+
+# Step 2: Plot
+ggplot(dat_summary, aes(x = as.numeric(as.character(litter)), y = mean_mortality, color = genotype, fill = genotype, group = genotype)) +
+  geom_line(linewidth = 0.75) +
+  geom_point(aes(shape = genotype), size = 1.8) +
+  geom_errorbar(aes(ymin = mean_mortality - sem_mortality, ymax = mean_mortality + sem_mortality), 
+                width = 0.2, linewidth = 0.75) +
+  scale_color_manual(
+    values = c("WT" = "#0000FF", "Het" = "#FF0000"),
+    labels = c("Wild type", expression(italic("Polr3b")^"+/-"))
+  ) +
+  scale_fill_manual(
+    values = c("WT" = "#0000FF", "Het" = "#FF0000")
+  ) +
+  scale_shape_manual(
+    values = c("WT" = 16, "Het" = 15),
+    labels = c("Wild type", expression(italic("Polr3b")^"+/-"))
+  ) +
+  labs(
+    x = "",
+    y = "Probability of pup death at 21 days\n(Consecutive litters per parental pair)",
+    color = NULL,
+    shape = NULL
+  ) +
+  scale_x_continuous(
+    breaks = 1:4,
+    labels = paste0("Litter ", 1:4)
+  ) +
+  scale_y_continuous(
+    limits = c(0, 1),
+    breaks = seq(0, 1, 0.2),
+    labels = function(x) format(round(x, 1), nsmall = 1)
+  ) +
+  theme_minimal(base_size = 14) +
+  theme(
+    panel.grid.major = element_blank(),
+    panel.grid.minor = element_blank(),
+    axis.line = element_line(color = "black", linewidth = 1.0),
+    axis.ticks = element_line(color = "black", linewidth = 1.0),
+    axis.text = element_text(color = "black", face = "bold"),
+    axis.title = element_text(face = "bold"),
+    legend.position = c(0.9, 1),
+    legend.justification = c("right", "top"),
+    legend.box.just = "right",
+    legend.text = element_text(size = 12, hjust = 0),
+    plot.title = element_text(hjust = 0.5)
+  )
+
+#---------------------------------------------------------------------------------------------------------------------------------------------------------
+#Chapter 4: Mendalian_Sex Ratio of pups (Figure 4-9)
+### --- Test 1: Genotype ratios in heterozygous breeding pairs (WT vs Het pups) ---
+
+# Example counts (replace with your actual counts)
+wt_pups <- 109
+het_pups <- 129
+
+# Chi-squared goodness-of-fit test
+chisq.test(c(wt_pups, het_pups))
+
+# Or exact binomial test
+binom.test(wt_pups, wt_pups + het_pups, p = 0.5)
+
+
+### --- Test 2: Sex ratios within WT and Het breeding pairs ---
+
+# WT breeding pair offspring
+wt_female <- 102
+wt_male <- 148
+
+# Test for 1:1 sex ratio in WT offspring
+binom.test(wt_female, wt_female + wt_male, p = 0.5)
+
+
+# Het breeding pair offspring
+het_female <- 121
+het_male <- 117
+
+# Test for 1:1 sex ratio in Het offspring
+binom.test(het_female, het_female + het_male, p = 0.5)
