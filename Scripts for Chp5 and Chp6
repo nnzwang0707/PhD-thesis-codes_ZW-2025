@@ -697,3 +697,105 @@ emmeans(m_main, ~ genotype)
 emmeans(m_main, ~ gender)
 emmeans(m_main, ~ age)
 
+#----------------------------------------------------------------------------------------------------------------------------------
+Chapter 6: hepatic histology lipid droplets analysis (Figure 6-8a)
+# --- 1) Your data ------------------------------------------------------------
+WT_female     <- c(1.66666667, 41.6666667, 14.6666667, 25.3333333, 10.3333333, 14.3333333)
+Polr3b_female <- c(28.6666667, 14, 31.6666667, 2, 6)
+WT_male       <- c(13, 191, 6.33333333, 2.33333333, 201, 189.666667)
+Polr3b_male   <- c(112, 62.6666667, 6, 27.6666667, 18.6666667)
+
+# --- 2) Build long data frame ------------------------------------------------
+y <- c(WT_female, Polr3b_female, WT_male, Polr3b_male)
+group <- c(rep("WT female",        length(WT_female)),
+           rep("Polr3b+/- female", length(Polr3b_female)),
+           rep("WT male",          length(WT_male)),
+           rep("Polr3b+/- male",   length(Polr3b_male)))
+df <- data.frame(group, y, check.names = FALSE)
+
+parts <- do.call(rbind, strsplit(df$group, " "))
+df$genotype <- factor(parts[,1], levels = c("WT","Polr3b+/-"))
+df$sex      <- factor(parts[,2], levels = c("female","male"))
+
+# --- 3) Transform and fit standard two-way ANOVA -----------------------------
+df$y_log <- log10(df$y + 1)     # stabilise skew/variance
+fit <- lm(y_log ~ genotype*sex, data = df)
+
+# Type I ANOVA (use car::Anova(fit, type=3) if you want Type III)
+anova(fit)
+
+# --- 4) Assumption checks on residuals ---------------------------------------
+par(mfrow=c(1,2))
+plot(fitted(fit), resid(fit), xlab="Fitted", ylab="Residuals"); abline(h=0, lty=2)
+qqnorm(resid(fit)); qqline(resid(fit))
+par(mfrow=c(1,1))
+
+if (!requireNamespace("car", quietly=TRUE)) install.packages("car")
+car::leveneTest(y_log ~ genotype*sex, data = df)
+
+# --- 5) Post hoc on the 4 cells (optional) -----------------------------------
+if (!requireNamespace("emmeans", quietly=TRUE)) install.packages("emmeans")
+library(emmeans)
+emm <- emmeans(fit, ~ genotype*sex)
+pairs(emm, adjust = "tukey")
+
+# Back-transform EMMs to raw scale (for a table)
+summary(emm) |>
+  as.data.frame() |>
+  transform(EMM_raw = 10^emmean - 1,
+            lower_raw = 10^lower.CL - 1,
+            upper_raw = 10^upper.CL - 1)
+
+
+
+#-------------------------------------------------------------------------------
+#LeveneTest for Log Transformed data is still significant, change to square root transformation:
+df$y_sqrt <- sqrt(df$y)
+fit_s <- lm(y_sqrt ~ genotype*sex, data = df)
+
+# diagnostics
+par(mfrow=c(1,2))
+plot(fitted(fit_s), resid(fit_s)); abline(h=0,lty=2)
+qqnorm(resid(fit_s)); qqline(resid(fit_s))
+par(mfrow=c(1,1))
+car::leveneTest(y_sqrt ~ genotype*sex, data = df)
+
+anova(fit_s)               # if Levene is now ns and QQ ok
+# For Type III:
+car::Anova(fit_s, type = 3)
+
+
+
+#-------------------------------------------------------------------------------
+#even squre root transformation still make the LeveneTest significant, change to ART:
+if (!requireNamespace("ARTool", quietly=TRUE)) install.packages("ARTool")
+library(ARTool)
+
+m_art <- art(y ~ genotype*sex, data = df)
+anova(m_art)   # main effects + interaction
+
+# Post hocs on the 4 cells
+if (!requireNamespace("emmeans", quietly=TRUE)) install.packages("emmeans")
+library(emmeans)
+pairs(emmeans(m_art, ~ genotype*sex), adjust = "tukey")
+
+#-------
+library(ARTool)
+m_art <- art(y ~ genotype*sex, data = df)
+anova(m_art)  # Type III tests
+
+library(emmeans)
+
+# Post hocs for the INTERACTION (all 4 cells, Tukey)
+emm_int <- emmeans( artlm(m_art, "genotype:sex"), ~ genotype*sex )
+pairs(emm_int, adjust = "tukey")
+
+# Simple effects (genotype within each sex)
+emmeans( artlm(m_art, "genotype:sex"), pairwise ~ genotype | sex, adjust = "tukey")
+
+# Simple effects (sex within each genotype)
+emmeans( artlm(m_art, "genotype:sex"), pairwise ~ sex | genotype, adjust = "tukey")
+
+# If you want main-effect post hocs (less common with a factorial):
+emmeans( artlm(m_art, "genotype"), ~ genotype )
+emmeans( artlm(m_art, "sex"), ~ sex )
