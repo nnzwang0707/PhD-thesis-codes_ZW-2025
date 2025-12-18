@@ -1,0 +1,203 @@
+#Chapter 5: Age of First UD_2-Way ANOVA and its assumptions test (Figure 5-6)
+library(haven)  # Load the haven package
+# Load the data from SPSS
+data <- read_sav("/Users/nsjm/Documents/PhD/Data/Lifespan incidence/SPSS:R results/Age of First UD_SPSS.sav")  # Replace with your actual file path
+head(data)  # Display the first few rows of the dataset
+#check normality for two-way ANOVA asumptions
+anova_result <- aov(AgeOfUD ~ GENOTYPE * SEX, data = data)
+shapiro.test(residuals(anova_result))
+#Additionally, use Q-Q plots to visually assess normality
+qqnorm(residuals(anova_result))
+qqline(residuals(anova_result))
+#Homogeneity of Variances - Levene's test or Bartlett test (for normal distributed data)
+install.packages("car")
+library(car)
+leveneTest(AgeOfUD ~ GENOTYPE * SEX, data = data)
+bartlett.test(AgeOfUD ~ interaction(GENOTYPE, SEX), data = data)
+#Addictivity
+interaction.plot(data$SEX, data$GENOTYPE, data$AgeOfUD)
+# Fit the initial ANOVA model
+anova_result <- aov(AgeOfUD ~ GENOTYPE * SEX, data = data)
+
+# Conduct Tukey's test for additivity
+data$grand_mean <- ave(data$AgeOfUD)  # Calculate grand mean
+additivity_test <- aov(AgeOfUD ~ GENOTYPE + SEX + GENOTYPE:SEX + Error(grand_mean), data = data)
+summary(additivity_test)
+
+#----------------------------------------------------------------------------------------------------------------------------------------------------
+
+#Chapter 5: Splenomegaly in UD_Exact Binomial test (Figure 5-8)
+#Exact Binomial test for small sample size that doesn't rely on large-sample approximation
+
+# Splenomegaly in FWT with UD
+successes <- 13
+n <- 17
+p0 <- 0.5  # Hypothesized proportion (adjust as needed)
+
+# Run the Exact Binomial Test
+result <- binom.test(successes, n, p = p0, alternative = "two.sided")
+
+# Display results
+print(result)
+
+
+# Splenomegaly in FHET with UD
+successes <- 22
+n <- 26
+p0 <- 0.5  # Hypothesized proportion (adjust as needed)
+
+# Run the Exact Binomial Test
+result <- binom.test(successes, n, p = p0, alternative = "two.sided")
+
+# Display results
+print(result)
+
+
+# Splenomegaly in MWT with UD
+successes <- 4
+n <- 10
+p0 <- 0.5  # Hypothesized proportion (adjust as needed)
+
+# Run the Exact Binomial Test
+result <- binom.test(successes, n, p = p0, alternative = "two.sided")
+
+# Display results
+print(result)
+
+
+# Splenomegaly in MHET with UD
+successes <- 6
+n <- 11
+p0 <- 0.5  # Hypothesized proportion (adjust as needed)
+
+# Run the Exact Binomial Test
+result <- binom.test(successes, n, p = p0, alternative = "two.sided")
+
+# Display results
+print(result)
+
+
+
+#Exact Binomial test for small sample size that doesn't rely on large-sample approximation
+
+# Splenomegaly in FWT culled for UD
+successes <- 9
+n <- 12
+p0 <- 0.5  # Hypothesized proportion (adjust as needed)
+
+# Run the Exact Binomial Test
+result <- binom.test(successes, n, p = p0, alternative = "two.sided")
+
+# Display results
+print(result)
+
+
+# Splenomegaly in FHET culled for UD
+successes <- 18
+n <- 21
+p0 <- 0.5  # Hypothesized proportion (adjust as needed)
+
+# Run the Exact Binomial Test
+result <- binom.test(successes, n, p = p0, alternative = "two.sided")
+
+# Display results
+print(result)
+
+
+# Splenomegaly in MWT culled for UD
+successes <- 1
+n <- 4
+p0 <- 0.5  # Hypothesized proportion (adjust as needed)
+
+# Run the Exact Binomial Test
+result <- binom.test(successes, n, p = p0, alternative = "two.sided")
+
+# Display results
+print(result)
+
+
+# Splenomegaly in MHET culled for UD
+successes <- 4
+n <- 5
+p0 <- 0.5  # Hypothesized proportion (adjust as needed)
+
+# Run the Exact Binomial Test
+result <- binom.test(successes, n, p = p0, alternative = "two.sided")
+
+# Display results
+print(result)
+
+#-------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+#Chapter 5: Welch's ANOVA of Plasma Multiplex IL6 data (Figure 5-9)
+install.packages("haven")  # Install the haven package
+library(haven)  # Load the haven package
+# Load the data from SPSS
+data <- read_sav("/Users/nsjm/Documents/PhD/Data/From Jackie-Multiplex data/Plasma Multiplex (IL6)14M+20M_SPSS.sav")  # Replace with your actual file path
+head(data)  # Display the first few rows of the dataset
+data$Age <- factor(data$Age)
+data$Genotype <- factor(data$Genotype)
+data$Sex <- factor(data$Sex)
+# Conduct Welch's ANOVA
+welch_result <- oneway.test(PlasmaIL6 ~ Age * Genotype * Sex, data = data, var.equal = FALSE)
+
+# Print the results
+print(welch_result)
+
+# significant interaction effects, so now want to know which effect contribute to this significant effect
+# Install and load the emmeans package if you haven't already
+install.packages("emmeans")
+library(emmeans)
+
+# Fit the model for post-hoc analysis
+model <- aov(PlasmaIL6 ~ Age * Genotype * Sex, data = data)
+
+# Use emmeans to find pairwise comparisons
+emm <- emmeans(model, ~ Age * Genotype * Sex)
+pairs(emm)
+
+
+#Specify Comparisons for Post-Hoc Tests
+
+# Generate estimated marginal means for Genotype and Sex, conditioned on Age
+emm_within_age <- emmeans(model, ~ Genotype | Age * Sex)
+
+# Specify comparisons for WT vs. HET within each age group and sex
+comparisons_within_age <- pairs(emm_within_age, simple = "each", adjust = "tukey")
+
+# Generate estimated marginal means for Age, Genotype, and Sex
+emm_across_ages <- emmeans(model, ~ Age * Genotype * Sex)
+
+# Specify comparisons for WT vs. WT and HET vs. HET across ages, factoring in sex
+comparisons_across_ages <- pairs(emm_across_ages, simple = "each", adjust = "tukey")
+
+# Print the results for within age comparisons (WT vs. HET)
+print(comparisons_within_age)
+
+# Print the results for across ages comparisons (WT vs. WT and HET vs. HET)
+print(comparisons_across_ages)
+
+
+
+# Summary of the ANOVA model to see main effects including Age
+summary(model)
+
+# Generate estimated marginal means for Age
+emm_age <- emmeans(model, ~ Age)
+
+# Print the estimated marginal means
+print(emm_age)
+
+# Load necessary library for plotting
+library(ggplot2)
+
+# Convert emmeans object to a data frame for ggplot
+emm_df <- as.data.frame(emm_age)
+
+# Create a plot
+ggplot(emm_df, aes(x = Age, y = emmean)) +
+  geom_point() +
+  geom_errorbar(aes(ymin = lower.CL, ymax = upper.CL), width = 0.2) +
+  labs(title = "Estimated Marginal Means of Plasma IL-6 by Age",
+       x = "Age Group",
+       y = "Estimated Marginal Mean Plasma IL-6 Level") +
+  theme_minimal()
